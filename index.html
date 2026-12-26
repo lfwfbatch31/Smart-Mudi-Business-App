@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="bn"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>মুদি দোকান / Grocery Shop</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#16a34a">
+<style>
+body{font-family:sans-serif;margin:0;background:#f1f5f9}
+header{background:#16a34a;color:#fff;padding:14px;display:flex;gap:12px;align-items:center}
+button{padding:12px;border:0;border-radius:10px;background:#16a34a;color:#fff;font-size:16px;width:100%;margin:6px 0;cursor:pointer}
+input,select{padding:12px;width:100%;box-sizing:border-box;margin:6px 0;border:1px solid #ccc;border-radius:10px}
+.card{background:#fff;margin:14px;padding:16px;border-radius:14px}
+#menu{display:none;background:#fff;margin:10px;padding:10px;border-radius:12px;max-height:70vh;overflow:auto}
+#menu button{background:#e2e8f0;color:#111;text-align:left}
+.wa{background:#25D366}.yellow{background:#fef08a;padding:10px;margin:14px;border-radius:10px;text-align:center;font-weight:bold}
+.lang{width:auto;background:#fff;color:#16a34a;padding:6px 12px;margin-left:auto}
+video{width:100%;border-radius:12px}
+.prodimg{width:44px;height:44px;object-fit:cover;border-radius:8px;vertical-align:middle;margin-right:8px}
+@media print{header,#menu,button{display:none}.card{width:58mm;margin:0;padding:4mm;font-size:12px}}
+</style></head><body>
+<header><span onclick="toggleMenu()" style="font-size:26px;cursor:pointer">☰</span><b id="title"></b><button class="lang" onclick="toggleLang()" id="langBtn"></button></header>
+<div id="menu"></div><div id="app"></div>
+<script>
+if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js')}
+const WA='8801960137434';
+let lang=localStorage.getItem('lang')||'both';
+const q=new URLSearchParams(location.search);
+const code=q.get('code'), isOwner=q.get('owner')=='1', isOrder=q.get('order')=='1';
+let shops=JSON.parse(localStorage.getItem('shops')||'[]');
+let session=JSON.parse(sessionStorage.getItem('session')||'null');
+function t(bn,en){return lang=='bn'?bn:lang=='en'?en:bn+' / '+en}
+function toggleLang(){lang=lang=='both'?'en':lang=='en'?'bn':'both';localStorage.setItem('lang',lang);render()}
+const menuData=[['হোম','Home'],['বিক্রি','Sales'],['বাকি','Due'],['রিপোর্ট','Report'],['স্টক','Stock'],['কেনাকাটা','Purchase'],['ফেরত','Return'],['খরচ','Expense'],['টপ পণ্য','Top Products'],['ক্রেতার হিসাব','Customer History'],['ভাউচার','Voucher'],['হোল্ড বিল','Hold Bill'],['বারকোড','Barcode'],['সাপ্লায়ার বাকি','Supplier Due'],['ক্যাশ মিলানো','Cash Closing'],['বিক্রেতা মোড','Seller Mode'],['অর্ডার','Orders'],['ডেলিভারি','Delivery'],['কর্মচারী','Employee'],['ব্যাকআপ','Backup'],['লগআউট','Logout']];
+function save(){localStorage.setItem('shops',JSON.stringify(shops))}
+function toggleMenu(){const m=document.getElementById('menu');m.style.display=m.style.display=='block'?'none':'block';m.innerHTML=menuData.map((x,i)=>'<button onclick="openPage('+(i+1)+')">'+(i+1)+'. '+t(x[0],x[1])+'</button>').join('')}
+function openPage(n){
+ document.getElementById('menu').style.display='none';
+ if(n==21){sessionStorage.removeItem('session');location.reload();return}
+ const f={1:pageHome,2:pageSales,3:pageDue,4:pageReport,5:pageStock,6:pagePurchase,7:pageReturn,8:pageExpense,9:pageTop,10:pageCustomerHistory,11:pageVoucher,12:pageHold,13:pageBarcode,14:pageSupplier,15:pageCash,16:pageSeller,17:pageOrders,18:pageDelivery,19:pageEmployee,20:pageBackup};
+ if(f[n])return f[n]();
+}
+function waBtn(shop){
+ let msg='আসসালামু আলাইকুম, আমার দোকানের লিংকের মেয়াদ শেষ হয়ে গেছে। দয়া করে মেয়াদ বাড়িয়ে দিন। / Hello, my shop link has expired. Please renew it.';
+ if(shop)msg+=' '+t('দোকান','Shop')+': '+shop.name+', '+t('লাইসেন্স','License')+': '+shop.code;
+ return '<a href="https://wa.me/'+WA+'?text='+encodeURIComponent(msg)+'" target="_blank"><button class="wa">'+t('হোয়াটসঅ্যাপে মালিককে মেসেজ দাও','Message Owner on WhatsApp')+'</button></a>';
+}
+function showOwnerLogin(){document.getElementById('app').innerHTML='<div class="yellow">'+t('মালিকের পাসওয়ার্ড','Owner Password')+': hafizul123</div><div class="card"><h2>'+t('মালিক প্যানেল','Owner Panel')+'</h2><input id="ap" placeholder="'+t('পাসওয়ার্ড লিখো','Enter password')+'"><button onclick="ownerLogin()">'+t('মালিক হিসেবে ঢুকো','Login as Owner')+'</button></div>'}
+function ownerLogin(){const p=document.getElementById('ap').value.trim().toLowerCase();if(p=='hafizul123'){sessionStorage.setItem('session',JSON.stringify({role:'owner'}));showOwner()}else alert(t('ভুল পাসওয়ার্ড','Wrong password'))}
+function showOwner(){
+ let list=shops.filter(s=>!s.deleted).map(s=>{const i=shops.indexOf(s);return '<div class="card"><b>'+s.name+'</b><br>'+t('লাইসেন্স','License')+': '+s.code+'<br>'+t('মেয়াদ','Expiry')+': '+s.expiry+'<br>'+t('অবস্থা','Status')+': '+(s.blocked?t('ব্লক','Blocked'):t('চালু','Active'))+'<button onclick="toggleBlock('+i+')">'+(s.blocked?t('ব্লক খোলো','Unblock'):t('ব্লক করো','Block'))+'</button><button onclick="resetPass('+i+')">'+t('পাসওয়ার্ড বদলাও','Reset Password')+'</button><button onclick="delShop('+i+')">'+t('ডিলিট','Delete')+'</button></div>'}).join('');
+ let trash=shops.filter(s=>s.deleted).map(s=>{const i=shops.indexOf(s);return '<div class="card"><b>'+s.name+'</b> ('+s.code+')<button onclick="restoreShop('+i+')">'+t('ফিরে আনো','Restore')+'</button><button onclick="permDel('+i+')">'+t('একবারে ডিলিট','Permanent Delete')+'</button></div>'}).join('');
+ document.getElementById('app').innerHTML='<div class="card"><h2>'+t('নতুন দোকান বানাও','Create New Shop')+'</h2><input id="sn" placeholder="'+t('দোকানের নাম','Shop name')+'"><input id="sg" placeholder="'+t('জিমেইল','Gmail')+'"><input id="sp" placeholder="'+t('পাসওয়ার্ড','Password')+'"><select id="pkg"><option value="180">'+t('৬ মাস','6 Months')+'</option><option value="365">'+t('১ বছর','1 Year')+'</option><option value="36500">'+t('আজীবন','Lifetime')+'</option></select><button onclick="addShop()">'+t('লিংক বানাও','Create Link')+'</button></div>'+list+'<h2 style="margin:14px">'+t('ডিলিট করা লিংক','Deleted Links')+'</h2>'+(trash||'<div class="card">'+t('খালি','Empty')+'</div>');
+}
+function addShop(){
+ const name=document.getElementById('sn').value.trim(),gmail=document.getElementById('sg').value.trim(),pass=document.getElementById('sp').value.trim(),days=+document.getElementById('pkg').value;
+ if(!name||!pass){alert(t('দোকানের নাম আর পাসওয়ার্ড দাও','Enter shop name and password'));return}
+ const c='LIC-'+Date.now().toString().slice(-6),exp=new Date(Date.now()+days*86400000).toISOString().slice(0,10);
+ shops.push({name:name,gmail:gmail,pass:pass,code:c,expiry:exp,blocked:false,deleted:false,device:''});save();
+ alert(t('ক্রেতার লিংক','Customer link')+': '+location.origin+location.pathname+'?code='+c);showOwner();
+}
+function toggleBlock(i){shops[i].blocked=!shops[i].blocked;save();showOwner()}
+function resetPass(i){const p=prompt(t('নতুন পাসওয়ার্ড লিখো','Enter new password'));if(p){shops[i].pass=p;save();alert(t('হয়ে গেছে, ক্রেতাকে বলো','Done, tell the customer')+': '+p)}}
+function delShop(i){shops[i].deleted=true;save();showOwner()}
+function restoreShop(i){shops[i].deleted=false;save();showOwner()}
+function permDel(i){shops.splice(i,1);save();showOwner()}
+function showCustomer(){
+ const s=shops.find(x=>x.code==code&&!x.deleted);
+ if(!s){document.getElementById('app').innerHTML='<div class="card"><h2>'+t('লিংক ঠিক নাই','Invalid link')+'</h2>'+waBtn(null)+'</div>';return}
+ if(s.blocked||new Date(s.expiry)<new Date()){document.getElementById('app').innerHTML='<div class="card"><h2>'+t('মেয়াদ শেষ / ব্লক করা','Expired / Blocked')+'</h2><p>'+s.name+'</p>'+waBtn(s)+'</div>';return}
+ document.getElementById('app').innerHTML='<div class="card"><h2>'+s.name+'</h2><input id="cp" placeholder="'+t('পাসওয়ার্ড','Password')+'"><button onclick="custLogin()">'+t('ঢুকো','Login')+'</button><button onclick="forgot()">'+t('পাসওয়ার্ড ভুলে গেছি','Forgot Password')+'</button>'+waBtn(s)+'</div>';
+}
+function custLogin(){
+ const s=shops.find(x=>x.code==code),p=document.getElementById('cp').value.trim();
+ if(p!==s.pass){alert(t('ভুল পাসওয়ার্ড','Wrong password'));return}
+ let dev=localStorage.getItem('device');if(!dev){dev='D'+Date.now();localStorage.setItem('device',dev)}
+ if(s.device&&s.device!==dev){alert(t('এই লাইসেন্স অন্য ফোনে চলবে না','This license will not work on another phone'));return}
+ s.device=dev;save();sessionStorage.setItem('session',JSON.stringify({role:'customer',code:code}));openPage(1);
+}
+function forgot(){
+ const s=shops.find(x=>x.code==code),g=prompt(t('তোমার জিমেইল লিখো','Enter your Gmail'));
+ if(g&&g.trim().toLowerCase()===(s.gmail||'').toLowerCase()){const p=prompt(t('নতুন পাসওয়ার্ড লিখো','Enter new password'));if(p){s.pass=p;save();alert(t('পাসওয়ার্ড বদলে গেছে','Password changed'))}}
+ else alert(t('জিমেইল মিলে নাই','Gmail does not match'));
+}
+function defaultProducts(){
+ const base=[['চাল','Rice',65],['ডাল','Lentil',120],['চিনি','Sugar',135],['লবণ','Salt',40],['সয়াবিন তেল','Soybean Oil',175],['আটা','Flour',55],['ময়দা','White Flour',60],['পেঁয়াজ','Onion',70],['রসুন','Garlic',180],['আদা','Ginger',200],['আলু','Potato',50],['ডিম','Egg',12],['দুধ','Milk',90],['চা পাতা','Tea',450],['কফি','Coffee',600],['সাবান','Soap',45],['শ্যাম্পু','Shampoo',180],['টুথপেস্ট','Toothpaste',95],['ডিটারজেন্ট','Detergent',140],['বিস্কুট','Biscuit',30],['নুডলস','Noodles',25],['সেমাই','Vermicelli',80],['ঘি','Ghee',900],['মধু','Honey',700],['হলুদ','Turmeric',300],['মরিচ','Chili',400],['জিরা','Cumin',700],['ধনিয়া','Coriander',350],['সরিষার তেল','Mustard Oil',280],['নারকেল তেল','Coconut Oil',320]];
+ const sizes=[['২৫০ গ্রাম','250g',0.25],['৫০০ গ্রাম','500g',0.5],['১ কেজি','1kg',1],['২ কেজি','2kg',2],['৫ কেজি','5kg',5],['১ পিস','1pc',1],['৬ পিস','6pcs',6],['১২ পিস','12pcs',12],['১ লিটার','1L',1],['৫০০ মিলি','500ml',0.5],['১০০ গ্রাম','100g',0.1],['২০০ গ্রাম','200g',0.2],['৭৫০ গ্রাম','750g',0.75],['৩ কেজি','3kg',3],['১০ কেজি','10kg',10],['২৫ কেজি','25kg',25],['৫০ কেজি','50kg',50]];
+ let out=[];
+ base.forEach(b=>sizes.forEach(s=>{const sell=Math.round(b[2]*s[2]);out.push({name:b[0]+' '+s[0]+' / '+b[1]+' '+s[1],buy:Math.round(sell*0.85),sell:sell,stock:20,barcode:'',img:'',expiry:''})}));
+ return out.slice(0,500);
+}
+let products=JSON.parse(localStorage.getItem('products')||'null')||defaultProducts();
+let sales=JSON.parse(localStorage.getItem('sales')||'[]');
+let dues=JSON.parse(localStorage.getItem('dues')||'[]');
+let expenses=JSON.parse(localStorage.getItem('expenses')||'[]');
+let suppliers=JSON.parse(localStorage.getItem('suppliers')||'[]');
+let holds=JSON.parse(localStorage.getItem('holds')||'[]');
+let orders=JSON.parse(localStorage.getItem('orders')||'[]');
+let deliveries=JSON.parse(localStorage.getItem('deliveries')||'[]');
+let employees=JSON.parse(localStorage.getItem('employees')||'[]');
+let cart=[];
+function saveAll(){
+ localStorage.setItem('products',JSON.stringify(products));localStorage.setItem('sales',JSON.stringify(sales));
+ localStorage.setItem('dues',JSON.stringify(dues));localStorage.setItem('expenses',JSON.stringify(expenses));
+ localStorage.setItem('suppliers',JSON.stringify(suppliers));localStorage.setItem('holds',JSON.stringify(holds));
+ localStorage.setItem('orders',JSON.stringify(orders));localStorage.setItem('deliveries',JSON.stringify(deliveries));
+ localStorage.setItem('employees',JSON.stringify(employees));
+}
+function today(){return new Date().toISOString().slice(0,10)}
+function expiryWarn(p){
+ if(!p.expiry)return '';
+ const days=Math.floor((new Date(p.expiry)-new Date())/86400000);
+ if(days<0)return '<br><span style="color:red;font-weight:bold">'+t('মেয়াদ শেষ','Expired')+': '+p.expiry+'</span>';
+ if(days<=7)return '<br><span style="color:red;font-weight:bold">'+t('মেয়াদ শেষ হতে বাকি','Expiry in')+' '+days+' '+t('দিন','days')+'</span>';
+ return '<br>'+t('মেয়াদ','Expiry')+': '+p.expiry;
+}
+function pageHome(){
+ const ts=sales.filter(s=>s.date==today()),total=ts.reduce((a,s)=>a+s.total,0),profit=ts.reduce((a,s)=>a+s.profit,0),due=dues.reduce((a,d)=>a+d.amount,0),sv=products.reduce((a,p)=>a+p.buy*p.stock,0);
+ document.getElementById('app').innerHTML='<div class="card"><h2>'+t('হোম','Home')+'</h2><p>'+t('আজ বিক্রি','Today Sales')+': ৳'+total+'</p><p>'+t('আজ লাভ','Today Profit')+': ৳'+profit+'</p><p>'+t('মোট বাকি','Total Due')+': ৳'+due+'</p><p>'+t('মোট স্টকের দাম','Total Stock Value')+': ৳'+sv+'</p><p>'+t('মোট পণ্য','Total Products')+': '+products.length+'</p></div>';
+}
+function pageSales(filter){
+ filter=(filter||'').toLowerCase();
+ let list=products.map((p,i)=>({p:p,i:i})).filter(x=>x.p.name.toLowerCase().includes(filter)).slice(0,50).map(x=>'<button onclick="addCart('+x.i+')">'+(x.p.img?'<img class="prodimg" src="'+x.p.img+'">':'')+x.p.name+' - ৳'+x.p.sell+' ('+t('স্টক','Stock')+': '+x.p.stock+')</button>').join('');
+ let c=cart.map((x,i)=>'<p>'+x.name+' x'+x.qty+' = ৳'+(x.sell*x.qty)+' <a href="#" onclick="removeCart('+i+');return false">❌</a></p>').join('');
+ const sub=cart.reduce((a,x)=>a+x.sell*x.qty,0),disc=sub>=1000?50:0;
+ document.getElementById('app').innerHTML='<div class="card"><h2>'+t('বিক্রি','Sales')+'</h2><input id="search" placeholder="'+t('পণ্য খুঁজো','Search product')+'" value="'+filter+'" oninput="pageSales(this.value)"><button onclick="voiceSearch()">🎤 '+t('বাংলায় বলে খুঁজো','Voice Search')+'</button>'+list+'<h3>'+t('বিল','Bill')+'</h3>'+c+'<p>'+t('মোট','Total')+': ৳'+sub+'</p><p>'+t('ছাড়','Discount')+': ৳'+disc+'</p><p><b>'+t('দিতে হবে','Payable')+': ৳'+(sub-disc)+'</b></p><input id="cust" placeholder="'+t('ক্রেতার নাম','Customer name')+'"><select id="pay"><option value="cash">'+t('নগদ','Cash')+'</option><option value="bkash">'+t('বিকাশ','bKash')+'</option><option value="due">'+t('বাকি','Due')+'</option></select><button onclick="checkout()">'+t('সাবমিট','Submit')+'</button></div>';
+ const s=document.getElementById('search');s.focus();s.setSelectionRange(s.value.length,s.value.length);
+}
+function voiceSearch(){
+ const R=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!R){alert(t('এই ব্রাউজারে মুখে বলা চলবে না, Chrome ব্যবহার করো','Voice search needs Chrome'));return}
+ const r=new R();r.lang='bn-BD';r.onresult=e=>pageSales(e.results[0][0].transcript);r.start();
+}
+function addCart(i){if(products[i].stock<=0){alert(t('স্টক নাই','Out of stock'));return}const f=cart.find(x=>x.name==products[i].name);if(f)f.qty++;else cart.push({name:products[i].name,buy:products[i].buy,sell:products[i].sell,qty:1});pageSales()}
+function removeCart(i){cart.splice(i,1);pageSales()}
+function checkout(){
+ if(!cart.length){alert(t('আগে পণ্য যোগ করো','Add products first'));return}
+ const sub=cart.reduce((a,x)=>a+x.sell*x.qty,0),disc=sub>=1000?50:0,total=sub-disc;
+ const profit=cart.reduce((a,x)=>a+(x.sell-x.buy)*x.qty,0)-disc;
+ const pay=document.getElementById('pay').value,cust=document.getElementById('cust').value.trim()||t('নগদ ক্রেতা','Cash Customer');
+ cart.forEach(x=>{const p=products.find(y=>y.name==x.name);if(p)p.stock-=x.qty});
+ const voucher='V'+Date.now().toString().slice(-6);
+ sales.push({date:today(),total:total,profit:profit,pay:pay,customer:cust,voucher:voucher,items:cart});
+ if(pay=='due'){if(total>5000)alert(t('সতর্কতা: বাকি ৫০০০ টাকার বেশি','Warning: Due over 5000'));dues.push({name:cust,amount:total,date:today(),voucher:voucher})}
+ cart=[];saveAll();alert(t('বিক্রি হয়ে গেছে','Sale done')+'. '+t('ভাউচার','Voucher')+': '+voucher);pageHome();
+}
+function pageDue(){
+ let list=dues.map((d,i)=>{
+  const days=Math.floor((new Date()-new Date(d.date))/86400000);
+  const msg=encodeURIComponent(t('আসসালামু আলাইকুম, আপনার বাকি আছে','Hello, your due is')+' ৳'+d.amount);
+  return '<div class="card"><b>'+d.name+'</b><br>'+t('বাকি','Due')+': ৳'+d.amount+'<br>'+t('তারিখ','Date')+': '+d.date+' ('+days+' '+t('দিন','days')+')<br>'+t('ভাউচার','Voucher')+': '+d.voucher+(days>=7?'<p style="color:red">'+t('৭ দিন পার হইছে, মনে করাও','Over 7 days, remind now')+'</p>':'')+'<a href="https://wa.me/?text='+msg+'" target="_blank"><button class="wa">'+t('বাকি মনে করাও','Remind Due')+'</button></a><button onclick="payDue('+i+')">'+t('টাকা দিলো','Pay Due')+'</button></div>';
+ }).join('');
+ document.getElementById('app').innerHTML='<h2 style="margin:14px">'+t('বাকি','Due')+'</h2>'+(list||'<div class="card">'+t('কোনো বাকি নাই','No due')+'</div>');
+}
+function payDue(i){const amt=+prompt(t('কত টাকা দিলো','How much paid'),dues[i].amount);if(!amt)return;dues[i].amount-=amt;if(dues[i].amount<=0)dues.splice(i,1);saveAll();pageDue()}
+function pageStock(){
+ let list=products.slice(0,50).map((p,i)=>'<div class="card">'+(p.img?'<img class="prodimg" src="'+p.img+'">':'')+'<b>'+p.name+'</b><br>'+t('কেনা','Buy')+': ৳'+p.buy+' | '+t('বিক্রি','Sell')+': ৳'+p.sell+'<br>'+t('স্টক','Stock')+': '+(p.stock<=5?'<span style="color:red;font-weight:bold">'+p.stock+' '+t('কম স্টক','Low Stock')+'</span>':p.stock)+expiryWarn(p)+'<button onclick="editProduct('+i+')">'+t('এডিট','Edit')+'</button></div>').join('');
+ document.getElementById('app').innerHTML='<div class="card"><h2>'+t('নতুন পণ্য','New Product')+'</h2><input id="pn" placeholder="'+t('পণ্যের নাম','Product name')+'"><input id="pb" type="number" placeholder="'+t('কেনা দাম','Buy price')+'"><input id="ps" type="number" placeholder="'+t('বিক্রি দাম','Sell price')+'"><input id="pst" type="number" placeholder="'+t('স্টক','Stock')+'"><input id="pbc" placeholder="'+t('বারকোড নম্বর','Barcode number')+'"><input id="pimg" placeholder="'+t('ছবির লিংক','Image link')+'"><label>'+t('মেয়াদ শেষের তারিখ','Expiry date')+'</label><input id="pexp" type="date"><button onclick="addProduct()">'+t('যোগ করো','Add')+'</button><p>'+t('মোট পণ্য','Total Products')+': '+products.length+'</p></div>'+list;
+}
+function addProduct(){const name=document.getElementById('pn').value.trim();if(!name){alert(t('নাম দাও','Enter name'));return}products.unshift({name:name,buy:+document.getElementById('pb').value||0,sell:+document.getElementById('ps').value||0,stock:+document.getElementById('pst').value||0,barcode:document.getElementById('pbc').value.trim(),img:document.getElementById('pimg').value.trim(),expiry:document.getElementById('pexp').value});saveAll();pageStock()}
+function editProduct(i){const p=products[i],sell=prompt(t('বিক্রি দাম','Sell price'),p.sell);if(sell===null)return;const stock=prompt(t('স্টক','Stock'),p.stock);if(stock===null)return;p.sell=+sell;p.stock=+stock;saveAll();pageStock()}
+function pagePurchase(){
+ let opts=products.slice(0,100).map((p,i)=>'<option value="'+i+'">'+p.name+'</option>').join('');
+ document.getElementById('app').innerHTML='<div class="card"><h2>'+t('কেনাকাটা / আজ দোকানে কি ঢুকলো','Purchase / Today Stock In')+'</h2><select id="pp">'+opts+'</select><input id="pq" type="number" placeholder="'+t('কত পিস','Quantity')+'"><input id="pprice" type="number" placeholder="'+t('কেনা দাম','Buy price')+'"><input id="supplier" placeholder="'+t('সাপ্লায়ারের নাম','Supplier name')+'"><button onclick="doPurchase()">'+t('স্টকে যোগ করো','Add to Stock')+'</button></div>';
+}
+function doPurchase(){const i=+document.getElementById('pp').value,qty=+document.getElementById('pq').value||0,price=+document.getElementById('pprice').value||0;if(qty<=0){alert(t('কত পিস লিখো','Enter quantity'));return}products[i].stock+=qty;if(price>0)products[i].buy=price;saveAll();alert(t('স্টক বেড়ে গেছে','Stock updated')+': '+products[i].name+' = '+products[i].stock);pageStock()}
+function pageReport(){
+ const month=today().slice(0,7),ms=sales.filter(s=>s.date.slice(0,7)==month);
+ const total=ms.reduce((a,s)=>a+s.total,0),profit=ms.reduce((a,s)=>a+s.profit,0),exp=expenses.filter(e=>e.date.slice(0,7)==month).reduce((a,e)=>a+e.amount,0);
+ const cash=ms.filter(s=>s.pay=='cash').reduce((a,s)=>a+s.total,0),bkash=ms.filter(s=>s.pay=='bkash').reduce((a,s)=>a+s.total,0),due=ms.filter(s=>s.pay=='due').reduce((a,s)=>a+s.total,0);
+ let days={};sales.forEach(s=>{days[s.date]=(days[s.date]||0)+s.profit});
+ let graph=Object.keys(days).slice(-7).map(d=>'<p>'+d+' <span style="display:inline-block;background:#16a34a;height:14px;width:'+Math.min(200,Math.max(5,days[d]))+'px"></span> ৳'+days[d]+'</p>').join('');
+ document.getElementById('app').innerHTML='<div class="card"><h2>'+t('রিপোর্ট','Report')+' ('+month+')</h2><p>'+t('মাসে বিক্রি','Monthly Sales')+': ৳'+total+'</p><p>'+t('মাসে লাভ','Monthly Profit')+': ৳'+profit+'</p><p>'+t('খরচ','Expense')+': ৳'+exp+'</p><p><b>'+t('আসল লাভ','Net Profit')+': ৳'+(profit-exp)+'</b></p><p>'+t('নগদ','Cash')+': ৳'+cash+' | '+t('বিকাশ','bKash')+': ৳'+bkash+' | '+t('বাকি','Due')+': ৳'+due+'</p><h3>'+t('লাভের গ্রাফ','Profit Graph')+'</h3>'+graph+'</div>';
+}
+function pageExpense(){let list=expenses.slice().reverse().map(e=>'<p>'+e.date+' - '+e.name+': ৳'+e.amount+'</p>').join('');document.getElementById('app').innerHTML='<div class="card"><h2>'+t('খরচ','Expense')+'</h2><input id="en" placeholder="'+t('খরচের নাম','Expense name')+'"><input id="ea" type="number" placeholder="'+t('টাকা','Amount')+'"><button onclick="addExpense()">'+t('যোগ করো','Add')+'</button>'+list+'</div>'}
+function addExpense(){const name=document.getElementById('en').value.trim(),amount=+document.getElementById('ea').value||0;if(!name||amount<=0){alert(t('নাম আর টাকা দাও','Enter name and amount'));return}expenses.push({name:name,amount:amount,date:today()});saveAll();pageExpense()}
+function pageCash(){
+ const ts=sales.filter(s=>s.date==today()),cash=ts.filter(s=>s.pay=='cash').reduce((a,s)=>a+s.total,0),bkash=ts.filter(s=>s.pay=='bkash').reduce((a,s)=>a+s.total,0),exp=expenses.filter(e=>e.date==today()).reduce((a,e)=>a+e.amount,0);
+ document.getElementById('app').innerHTML='<div class="card"><h2>'+t('ক্যাশ মিলানো','Cash Closing')+'</h2><p>'+t('আজ নগদ বিক্রি','Today Cash Sales')+': ৳'+cash+'</p><p>'+t('আজ বিকাশ','Today bKash')+': ৳'+bkash+'</p><p>'+t('আজ খরচ','Today Expense')+': ৳'+exp+'</p><p><b>'+t('ক্যাশে থাকার কথা','Cash Should Be')+': ৳'+(cash-exp)+'</b></p><input id="counted" type="number" placeholder="'+t('গুনে কত পাইলা','Counted cash')+'"><button onclick="checkCash('+(cash-exp)+')">'+t('মিলাও','Check')+'</button></div>';
+}
+function checkCash(should){const got=+document.getElementById('counted').value||0;alert(got==should?t('ক্যাশ মিলে গেছে','Cash matched'):t('পার্থক্য','Difference')+': ৳'+(got-should))}
+function pageTop(){let count={};sales.forEach(s=>s.items.forEach(x=>{count[x.name]=(count[x.name]||0)+x.qty}));let list=Object.keys(count).sort((a,b)=>count[b]-count[a]).map((k,i)=>'<p>'+(i+1)+'. '+k+' - '+count[k]+' '+t('পিস','pcs')+'</p>').join('');document.getElementById('app').innerHTML='<div class="card"><h2>'+t('টপ পণ্য','Top Products')+'</h2>'+(list||t('এখনো বিক্রি নাই','No sales yet'))+'</div>'}
+function pageCustomerHistory(){let list=sales.slice().reverse().map(s=>'<p>'+s.date+' - <b>'+s.customer+'</b>: ৳'+s.total+' ('+s.voucher+')</p>').join('');document.getElementById('app').innerHTML='<div class="card"><h2>'+t('ক্রেতার হিসাব','Customer History')+'</h2>'+(list||t('এখনো বিক্রি নাই','No sales yet'))+'</div>'}
+function pageVoucher(){
+ let list=sales.slice().reverse().map(s=>{let items=s.items.map(x=>x.name+' x'+x.qty+' = ৳'+(x.sell*x.qty)).join('<br>');let msg=encodeURIComponent(s.voucher+'\n'+items.replace(/<br>/g,'\n')+'\n'+t('মোট','Total')+': ৳'+s.total);return '<div class="card"><b>'+s.voucher+'</b> - '+s.customer+'<br>'+items+'<br><b>'+t('মোট','Total')+': ৳'+s.total+'</b><a href="https://wa.me/?text='+msg+'" target="_blank"><button class="wa">'+t('হোয়াটসঅ্যাপে পাঠাও','Send on WhatsApp')+'</button></a><button onclick="window.print()">'+t('প্রিন্ট','Print')+'</button></div>'}).join('');
+ document.getElementById('app').innerHTML='<h2 style="margin:14px">'+t('ভাউচার','Voucher')+'</h2>'+(list||'<div class="card">'+t('ভাউচার নাই','No voucher')+'</div>');
+}
+function pageHold(){let list=holds.map((h,i)=>'<div class="card">'+h.name+': ৳'+h.total+'<button onclick="loadHold('+i+')">'+t('বিলে ফিরাও','Load Bill')+'</button></div>').join('');document.getElementById('app').innerHTML='<div class="card"><h2>'+t('হোল্ড বিল','Hold Bill')+'</h2><p>'+t('বর্তমান বিল','Current bill')+': ৳'+cart.reduce((a,x)=>a+x.sell*x.qty,0)+'</p><button onclick="holdBill()">'+t('বিল আটকে রাখো','Hold This Bill')+'</button></div>'+list}
+function holdBill(){if(!cart.length){alert(t('বিল খালি','Bill is empty'));return}holds.push({name:'Hold '+(holds.length+1),total:cart.reduce((a,x)=>a+x.sell*x.qty,0),items:cart});cart=[];saveAll();pageHold()}
+function loadHold(i){cart=holds[i].items;holds.splice(i,1);saveAll();pageSales()}
+function pageReturn(){let opts=products.slice(0,100).map((p,i)=>'<option value="'+i+'">'+p.name+'</option>').join('');document.getElementById('app').innerHTML='<div class="card"><h2>'+t('ফেরত','Return')+'</h2><select id="rp">'+opts+'</select><input id="rq" type="number" placeholder="'+t('কত পিস','Quantity')+'"><button onclick="doReturn()">'+t('ফেরত নাও','Take Return')+'</button></div>'}
+function doReturn(){const i=+document.getElementById('rp').value,qty=+document.getElementById('rq').value||0;if(qty<=0)return;products[i].stock+=qty;saveAll();alert(t('স্টক ফিরে গেছে','Stock returned')+'. '+t('ফেরত টাকা','Refund')+': ৳'+(products[i].sell*qty));pageStock()}
+function pageSupplier(){let list=suppliers.map((s,i)=>'<div class="card"><b>'+s.name+'</b><br>'+t('আমি বাকি আছি','I Owe')+': ৳'+s.amount+'<button onclick="paySupplier('+i+')">'+t('টাকা দিলাম','Pay')+'</button></div>').join('');document.getElementById('app').innerHTML='<div class="card"><h2>'+t('সাপ্লায়ার বাকি','Supplier Due')+'</h2><input id="supn" placeholder="'+t('সাপ্লায়ারের নাম','Supplier name')+'"><input id="supa" type="number" placeholder="'+t('কত টাকা বাকি','Due amount')+'"><button onclick="addSupplier()">'+t('যোগ করো','Add')+'</button></div>'+list}
+function addSupplier(){const name=document.getElementById('supn').value.trim(),amount=+document.getElementById('supa').value||0;if(!name||amount<=0)return;suppliers.push({name:name,amount:amount});saveAll();pageSupplier()}
+function paySupplier(i){const amt=+prompt(t('কত টাকা দিলা','How much paid'),suppliers[i].amount);if(!amt)return;suppliers[i].amount-=amt;if(suppliers[i].amount<=0)suppliers.splice(i,1);saveAll();pageSupplier()}
+function pageSeller(){let list=products.slice(0,50).map((p,i)=>'<button onclick="addCart('+i+')">'+p.name+' - ৳'+p.sell+'</button>').join('');document.getElementById('app').innerHTML='<div class="card"><h2>'+t('বিক্রেতা মোড','Seller Mode')+'</h2><p>'+t('এখানে কেনা দাম আর লাভ দেখা যাবে না','Buy price and profit are hidden here')+'</p>'+list+'<button onclick="pageSales()">'+t('বিল দেখো','View Bill')+'</button></div>'}
+function pageBarcode(){
+ document.getElementById('app').innerHTML='<div class="card"><h2>'+t('বারকোড স্ক্যান','Barcode Scan')+'</h2><video id="cam" autoplay playsinline></video><button onclick="startScan()">📷 '+t('ক্যামেরা চালু করো','Start Camera')+'</button><input id="bc" placeholder="'+t('অথবা বারকোড নম্বর লিখো','Or type barcode number')+'"><button onclick="findBarcode(document.getElementById(\'bc\').value.trim())">'+t('খুঁজো','Find')+'</button></div>';
+}
+async function startScan(){
+ try{
+  const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
+  document.getElementById('cam').srcObject=stream;
+  if(!('BarcodeDetector' in window)){alert(t('এই ফোনে অটো স্ক্যান নাই, নম্বর লিখে খুঁজো','Auto scan not supported, type the number'));return}
+  const det=new BarcodeDetector();
+  const timer=setInterval(async()=>{
+   const codes=await det.detect(document.getElementById('cam')).catch(()=>[]);
+   if(codes.length){clearInterval(timer);stream.getTracks().forEach(x=>x.stop());findBarcode(codes[0].rawValue)}
+  },500);
+ }catch(e){alert(t('ক্যামেরা খুললো না, অনুমতি দাও','Camera blocked, allow permission'))}
+}
+function findBarcode(bc){
+ const i=products.findIndex(p=>p.barcode&&p.barcode==bc);
+ if(i<0){alert(t('এই বারকোডের পণ্য নাই','Product not found')+': '+bc);return}
+ addCart(i);
+}
+function pageOrders(){
+ const link=location.origin+location.pathname+'?order=1';
+ let list=orders.slice().reverse().map(o=>'<div class="card"><b>'+o.name+'</b> - '+o.phone+'<br>'+o.items+'<br>'+o.date+'</div>').join('');
+ document.getElementById('app').innerHTML='<div class="card"><h2>'+t('ক্রেতার অর্ডার লিংক','Customer Order Link')+'</h2><p>'+link+'</p><button onclick="navigator.clipboard&&navigator.clipboard.writeText(\''+link+'\');alert(\''+t('কপি হইছে','Copied')+'\')">'+t('লিংক কপি করো','Copy Link')+'</button></div>'+(list||'<div class="card">'+t('অর্ডার নাই','No orders')+'</div>');
+}
+function showOrderForm(){
+ document.getElementById('app').innerHTML='<div class="card"><h2>'+t('অর্ডার করো','Place Order')+'</h2><input id="on" placeholder="'+t('তোমার নাম','Your name')+'"><input id="oph" placeholder="'+t('মোবাইল নম্বর','Mobile number')+'"><input id="oi" placeholder="'+t('কি কি লাগবে','What do you need')+'"><button onclick="placeOrder()">'+t('অর্ডার পাঠাও','Send Order')+'</button></div>';
+}
+function placeOrder(){
+ const name=document.getElementById('on').value.trim(),phone=document.getElementById('oph').value.trim(),items=document.getElementById('oi').value.trim();
+ if(!name||!items){alert(t('নাম আর কি লাগবে লিখো','Enter name and items'));return}
+ orders.push({name:name,phone:phone,items:items,date:today()});saveAll();
+ const msg=encodeURIComponent(t('নতুন অর্ডার','New order')+': '+name+', '+phone+', '+items);
+ window.open('https://wa.me/'+WA+'?text='+msg,'_blank');
+ alert(t('অর্ডার পাঠানো হইছে','Order sent'));
+}
+function pageDelivery(){
+ let list=deliveries.slice().reverse().map(d=>'<div class="card"><b>'+d.name+'</b><br>'+d.address+'<br>'+t('ডেলিভারি চার্জ','Delivery Charge')+': ৳'+d.charge+'<br>'+d.date+'</div>').join('');
+ document.getElementById('app').innerHTML='<div class="card"><h2>'+t('হোম ডেলিভারি','Home Delivery')+'</h2><input id="dn" placeholder="'+t('কার বাসায়','Customer name')+'"><input id="da" placeholder="'+t('ঠিকানা','Address')+'"><input id="dc" type="number" placeholder="'+t('ডেলিভারি চার্জ','Delivery charge')+'"><button onclick="addDelivery()">'+t('যোগ করো','Add')+'</button></div>'+list;
+}
+function addDelivery(){const name=document.getElementById('dn').value.trim();if(!name)return;deliveries.push({name:name,address:document.getElementById('da').value.trim(),charge:+document.getElementById('dc').value||0,date:today()});saveAll();pageDelivery()}
+function pageEmployee(){
+ let list=employees.map((e,i)=>'<div class="card"><b>'+e.name+'</b><br>'+t('বেতন','Salary')+': ৳'+e.salary+'<br>'+t('অগ্রিম','Advance')+': ৳'+e.advance+'<br>'+t('হাজিরা','Attendance')+': '+e.attendance+' '+t('দিন','days')+'<button onclick="markPresent('+i+')">'+t('আজ আসছে','Present Today')+'</button><button onclick="giveAdvance('+i+')">'+t('অগ্রিম দিলাম','Give Advance')+'</button></div>').join('');
+ document.getElementById('app').innerHTML='<div class="card"><h2>'+t('কর্মচারী','Employee')+'</h2><input id="emn" placeholder="'+t('নাম','Name')+'"><input id="ems" type="number" placeholder="'+t('বেতন','Salary')+'"><button onclick="addEmployee()">'+t('যোগ করো','Add')+'</button></div>'+list;
+}
+function addEmployee(){const name=document.getElementById('emn').value.trim();if(!name)return;employees.push({name:name,salary:+document.getElementById('ems').value||0,advance:0,attendance:0});saveAll();pageEmployee()}
+function markPresent(i){employees[i].attendance++;saveAll();pageEmployee()}
+function giveAdvance(i){const amt=+prompt(t('কত টাকা অগ্রিম','Advance amount'));if(!amt)return;employees[i].advance+=amt;saveAll();pageEmployee()}
+function pageBackup(){
+ document.getElementById('app').innerHTML='<div class="card"><h2>'+t('ব্যাকআপ','Backup')+'</h2><button onclick="downloadBackup()">⬇ '+t('ব্যাকআপ ডাউনলোড','Download Backup')+'</button><p>'+t('ফিরে আনতে ফাইলটা বেছে নাও','Choose file to restore')+'</p><input type="file" accept=".json" onchange="restoreBackup(this)"></div>';
+}
+function downloadBackup(){
+ const data={products:products,sales:sales,dues:dues,expenses:expenses,suppliers:suppliers,orders:orders,deliveries:deliveries,employees:employees,shops:shops};
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.download='mudi-backup-'+today()+'.json';a.click();
+}
+function restoreBackup(input){
+ const file=input.files[0];if(!file)return;
+ const r=new FileReader();
+ r.onload=()=>{try{const d=JSON.parse(r.result);products=d.products||products;sales=d.sales||sales;dues=d.dues||dues;expenses=d.expenses||expenses;suppliers=d.suppliers||suppliers;orders=d.orders||orders;deliveries=d.deliveries||deliveries;employees=d.employees||employees;shops=d.shops||shops;saveAll();save();alert(t('ব্যাকআপ ফিরে আসছে','Backup restored'));pageHome()}catch(e){alert(t('ফাইল ঠিক নাই','Invalid file'))}};
+ r.readAsText(file);
+}
+function render(){
+ document.getElementById('title').textContent=t('মুদি দোকান অ্যাপ','Grocery Shop App');
+ document.getElementById('langBtn').textContent=lang=='both'?'EN':lang=='en'?'বাংলা':'বাংলা+EN';
+ document.getElementById('menu').style.display='none';
+ if(isOrder){showOrderForm()}
+ else if(isOwner){if(session&&session.role=='owner')showOwner();else showOwnerLogin()}
+ else if(code){showCustomer()}
+ else{document.getElementById('app').innerHTML='<div class="card"><h2>'+t('মুদি দোকান অ্যাপ','Grocery Shop App')+'</h2><p>'+t('ক্রেতা হইলে তোমার লিংক দিয়ে ঢুকো','Customers, please use your own link to login')+'</p>'+waBtn(null)+'</div>'}
+}
+render();
+</script></body></html>
